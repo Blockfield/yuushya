@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 import subprocess
 import tempfile
 import unittest
@@ -130,6 +131,52 @@ class BytecodeChecks(unittest.TestCase):
                 ]
             )
             print(result.stdout.decode(), end="")
+
+
+class TallDoorCollisionChecks(unittest.TestCase):
+    def test_upstream_tall_door_lower_collision_mirrors_upper_leaf(self):
+        upstream = recipe.cached_bytes(
+            recipe.ROOT / "files" / "mods" / recipe.JARS[0]["upstream_name"],
+            recipe.JARS[0]["url"],
+            "sha512",
+            recipe.JARS[0]["sha512"],
+        )
+        with zipfile.ZipFile(io.BytesIO(upstream)) as jar:
+            for entry_name in recipe.JARS[0]["fix_tall_door_collisions"]:
+                raw = jar.read(entry_name).decode("utf-8")
+                patched_text, fixed = recipe.fix_tall_door_lower_collision(raw, entry_name)
+                self.assertEqual(fixed, 16)
+                parsed = json.loads(patched_text)
+                by_variant = {b["variant"]: b["collision"] for b in parsed["blockstates"]}
+                for variant, boxes in by_variant.items():
+                    if "half=lower" not in variant:
+                        continue
+                    upper = by_variant[variant.replace("half=lower", "half=upper", 1)]
+                    self.assertEqual(len(boxes), 1)
+                    self.assertNotEqual(boxes, recipe.FULL_CUBE_COLLISION)
+                    self.assertEqual(
+                        boxes[0],
+                        {
+                            "from": [upper[0]["from"][0], 0.0, upper[0]["from"][2]],
+                            "to": [upper[0]["to"][0], 16.0, upper[0]["to"][2]],
+                        },
+                    )
+                with self.assertRaisesRegex(SystemExit, "no longer full-cube fallback"):
+                    recipe.fix_tall_door_lower_collision(patched_text, entry_name)
+
+    def test_tall_door_collision_rejects_missing_upper_variant(self):
+        broken = json.dumps(
+            {
+                "blockstates": [
+                    {
+                        "variant": "facing=east,half=lower,hinge=left,open=true",
+                        "collision": recipe.FULL_CUBE_COLLISION,
+                    }
+                ]
+            }
+        )
+        with self.assertRaisesRegex(SystemExit, "missing matching half=upper"):
+            recipe.fix_tall_door_lower_collision(broken, "broken.json")
 
 
 if __name__ == "__main__":

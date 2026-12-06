@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the bf4 candidate: Yuushya resource repairs and checked ASM join-notice/door-shape patches."""
+"""Build the bf5 candidate: Yuushya resource repairs and checked ASM join-notice/door-shape patches."""
 
 import hashlib
 import io
@@ -31,7 +31,7 @@ JARS = [
         "upstream_name": "yuushya-1.21.0-fabric-2.3.0.jar",
         "url": "https://cdn.modrinth.com/data/lfVtagkm/versions/dVVX3bpL/yuushya-1.21.0-fabric-2.3.0.jar",
         "sha512": "d4336ad28055e2bc62b4fe110da1c085347ea7b40f77ede4009256417a67ff59ec13ecf8af81abf052a67d52a8ae60f4627d9732e4474f72abbde400c65779f3",
-        "out": "files/mods/yuushya-1.21.0-fabric-2.3.0-bf4.jar",
+        "out": "files/mods/yuushya-1.21.0-fabric-2.3.0-bf5.jar",
         "remove": ["data/yuushya/recipe/painter_gift_box.json"],
         "patch_class": "com/yuushya/Yuushya.class",
         "door_class": "com/yuushya/block/YuushyaBlockFactory$3.class",
@@ -72,6 +72,14 @@ JARS = [
             "assets/yuushya/models/extra_building_material/easel_hitbox_rotated.json",
             "assets/yuushya/models/extra_building_material/roof/roof/tile1_lp_none_hitbox.json",
             "assets/yuushya/models/extra_building_material/tanghulu_bunch_hitbox.json",
+        ],
+        "fix_tall_door_collisions": [
+            "data/yuushya/collision/acacia_tall_door.json",
+            "data/yuushya/collision/birch_tall_door.json",
+            "data/yuushya/collision/dark_oak_tall_door.json",
+            "data/yuushya/collision/iron_tall_door.json",
+            "data/yuushya/collision/jungle_tall_door.json",
+            "data/yuushya/collision/oak_tall_door.json",
         ],
     }
 ]
@@ -205,6 +213,51 @@ def strip_empty_faces(text, name):
     return json.dumps(model, ensure_ascii=False, separators=(",", ":")), faces_removed
 
 
+FULL_CUBE_COLLISION = [{"from": [0.0, 0.0, 0.0], "to": [16.0, 16.0, 16.0]}]
+
+
+def fix_tall_door_lower_collision(text, name):
+    """Tall doors render from half=upper (blank half=lower), so upstream's collision generator
+    emitted a full 16x16x16 fallback cube on every half=lower state -- blocking passage even when
+    open=true. Mirror each half=upper leaf's X/Z footprint onto its matching half=lower state."""
+    data = json.loads(text)
+    blockstates = data.get("blockstates")
+    if not isinstance(blockstates, list) or not blockstates:
+        sys.exit(f"{name}: unexpected tall door collision structure")
+    upper_xz = {}
+    for entry in blockstates:
+        variant = entry.get("variant", "")
+        if "half=upper" not in variant:
+            continue
+        boxes = entry.get("collision")
+        if not isinstance(boxes, list) or len(boxes) != 1:
+            sys.exit(f"{name}: unexpected upper collision box count for {variant!r}")
+        lo, hi = boxes[0].get("from"), boxes[0].get("to")
+        if not (isinstance(lo, list) and isinstance(hi, list) and len(lo) == 3 and len(hi) == 3):
+            sys.exit(f"{name}: malformed upper box for {variant!r}")
+        if lo[0] == 0.0 and hi[0] == 16.0 and lo[2] == 0.0 and hi[2] == 16.0:
+            sys.exit(f"{name}: upper leaf is full X/Z footprint for {variant!r}")
+        upper_xz[variant.replace("half=upper", "half=lower", 1)] = (lo[0], lo[2], hi[0], hi[2])
+
+    fixed = 0
+    for entry in blockstates:
+        variant = entry.get("variant", "")
+        if "half=lower" not in variant:
+            continue
+        if entry.get("collision") != FULL_CUBE_COLLISION:
+            sys.exit(f"{name}: half=lower is no longer full-cube fallback for {variant!r}")
+        footprint = upper_xz.get(variant)
+        if footprint is None:
+            sys.exit(f"{name}: missing matching half=upper variant for {variant!r}")
+        x0, z0, x1, z1 = footprint
+        entry["collision"] = [{"from": [x0, 0.0, z0], "to": [x1, 16.0, z1]}]
+        fixed += 1
+
+    if fixed != 16:
+        sys.exit(f"{name}: expected 16 half=lower tall door variants, fixed {fixed}")
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")), fixed
+
+
 def main():
     if (zlib.ZLIB_VERSION, zlib.ZLIB_RUNTIME_VERSION) != ("1.3.2", "1.3.2"):
         sys.exit(
@@ -225,6 +278,7 @@ def main():
             replacements = dict.fromkeys(spec["replace"], 0)
             replace_all = dict.fromkeys(spec["replace_all"], 0)
             emptied = dict.fromkeys(spec["fix_empty_faces"], 0)
+            tall_doors = dict.fromkeys(spec["fix_tall_door_collisions"], 0)
             removed = []
             out_path.parent.mkdir(parents=True, exist_ok=True)
             temporary = out_path.with_suffix(".jar.tmp")
@@ -253,6 +307,11 @@ def main():
                         if name in spec["fix_empty_faces"]:
                             text, emptied[name] = strip_empty_faces(payload.decode("utf-8"), name)
                             payload = text.encode("utf-8")
+                        if name in spec["fix_tall_door_collisions"]:
+                            text, tall_doors[name] = fix_tall_door_lower_collision(
+                                payload.decode("utf-8"), name
+                            )
+                            payload = text.encode("utf-8")
                         target.writestr(info, payload)
                 if set(removed) != set(spec["remove"]):
                     sys.exit("Resource removal target missing")
@@ -260,6 +319,7 @@ def main():
                     not all(replacements.values())
                     or not all(replace_all.values())
                     or not all(emptied.values())
+                    or not all(tall_doors.values())
                 ):
                     sys.exit("Resource repair target missing")
                 temporary.replace(out_path)
@@ -273,6 +333,8 @@ def main():
             print(f"  ~ {prefix}* : {old} -> {new} (x{hits})")
         for name, faces in emptied.items():
             print(f"  ~ {name}: removed empty faces {faces}")
+        for name, fixed in tall_doors.items():
+            print(f"  ~ {name}: mirrored half=lower collision from half=upper (x{fixed})")
         print(f"  ~ {spec['patch_class']}: PLAYER_JOIN registration removed (ASM)")
         print(f"  ~ {spec['door_class']}: mapped door shapes and dynamic collision cache (ASM)")
         print(f"  ~ {spec['entity_class']}: ride_entity build() without id (ASM)")
