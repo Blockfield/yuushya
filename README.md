@@ -8,6 +8,20 @@ Upstream: https://cdn.modrinth.com/data/lfVtagkm/versions/dVVX3bpL/yuushya-1.21.
 
 The modpack consumes release assets by URL and hash; JARs are not stored in Git. Existing third-party rights are unchanged.
 
+## License and attribution
+
+[Yuushya Townscape](https://modrinth.com/mod/yuushya-townscape) is by Coco and
+XiLaiTL ([source](https://github.com/XiLaiTL/Yuushya-Townscape)). Its code is
+MIT and its assets are
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), under the
+authors' [terms of use](https://github.com/XiLaiTL/Yuushya-Townscape/blob/master/Terms_yuushya_user.md).
+Those terms allow the mod on servers and in modpacks, including commercial ones,
+as long as the Yuushya part stays free of charge.
+
+The release JARs are the upstream mod with this patch applied. Changes to
+Yuushya assets in them are licensed under CC BY-NC-SA 4.0, like the originals.
+[LICENSE](LICENSE) covers only the Blockfield recipe in this repository.
+
 ## Build and checks
 
 Needs native Python 3.12 or later, Node.js 22, Git, Just 1.57.0 and JDK 21 (`JAVA_HOME` or
