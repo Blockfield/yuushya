@@ -38,7 +38,7 @@ the scripts. A checksum mismatch fails before the candidate JAR is replaced;
 delete a damaged cache file explicitly to download it again. These JARs are
 build tools and are not included in the output mod.
 
-The recipe produces **a local bf5 candidate**, not a release, and leaves the
+The recipe produces **a local bf6 candidate**, not a release, and leaves the
 published `SHA256SUMS` unchanged. `BUILD-SHA256SUMS` checks the candidate produced
 with Python 3.12.14 and zlib compile/runtime **1.3.2/1.3.2**. The recipe rejects a
 different compressor before downloading or writing anything. Earlier bf1 was
@@ -73,7 +73,7 @@ resource-parity checks, and producing a new candidate version.
 
 ## Window door shapes
 
-The bf5 candidate additionally transforms
+The bf6 candidate additionally transforms
 `com/yuushya/block/YuushyaBlockFactory$3.class`, the vanilla-door factory used by
 the six window doors, their six sliding variants and the six tall doors. Upstream packages their
 state-specific collision JSON, but this subclass inherits vanilla swinging-door
@@ -104,7 +104,7 @@ and that other methods remain unchanged. Full client/server door acceptance is
 a separate game check; the earlier bf2 loading check does not cover bf3 shapes.
 The exact descriptors are documented in [docs/ASM-PATCH.md](docs/ASM-PATCH.md).
 
-Yuushya is shared between client and server. Publishing bf5 requires a new
+Yuushya is shared between client and server. Publishing bf6 requires a new
 release asset/tag, release notes, verified loading on both sides, updated pins
 on both sides and a paired contract release with the server first. This recipe
 does not update live pins or publish anything.
